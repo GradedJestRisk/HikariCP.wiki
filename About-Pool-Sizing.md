@@ -1,7 +1,26 @@
 Configuring a connection pool is something that developers often get wrong. There are several, possibly counter-intuitive for some, principles that need to be understood when configuring the pool.
 
+#### Which pool is HikariCP ?
+
+You can have a dedicated connection pool per database, which will manage all connections to the database. It will be a singleton, shipped independently of your application, and can manage connections from many different applications. This is not Hikari's job, for Postgresql you have [pgBouncer](https://www.pgbouncer.org/).
+
+You can also have an applicative connexion pool, shipped with your application. This is HikariCP's job. It will be used only by your application's instance. If you use horizontal scaling, there will be as many pools as application instances.
+
+##### I'm not the only one here
+
+Many databases prevent clients from opening too many connections. This is usually configurable, eg. `max_connections` in [MySQL](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_max_connections) and [PostgreSQL](https://www.postgresql.org/docs/current/runtime-config-connection.html#GUC-MAX-CONNECTIONS).
+
+When using any pool, you should size it so not no exhaust database connections, otherwise connections attempts will fail.
+
+To do so, take into account :
+- the maximum connections that can be opened to the database ;
+- connexions reserved by the database itself for administration (eg. `superuser_reserved_connections` in PotgreSQL)[https://www.postgresql.org/docs/current/runtime-config-connection.html#GUC-SUPERUSER-RESERVED-CONNECTIONS] ;
+- connexions used by monitoring systems ;
+- connexions used by other applications ;
+- your application's instance count, if you use horizontal scaling.
+
 #### 10,000 Simultaneous Front-End Users
-Imagine that you have a website that while maybe not Facebook-scale still often has 10,000 users making database requests simultaneously -- accounting for some 20,000 transactions per second.  How big should your connection pool be?  You might be surprised that the question is not *how big* but rather *how small!*
+Imagine that you have a website that while maybe not Facebook-scale still often has 10,000 users making database requests simultaneously -- accounting for some 20,000 transactions per second.  How many connections should be open to the database ?  You might be surprised that the question is not *how many* but rather *how few*
 
 Watch this short video from the Oracle Real-World Performance group for an eye-opening demonstration (~10 min.):
 
@@ -9,7 +28,7 @@ Watch this short video from the Oracle Real-World Performance group for an eye-o
 
 {Spoiler Alert} if you didn't watch the video.  Oh come on!  Watch it then come back here.
 
-You can see from the video that reducing the connection pool size alone, in the absence of any other change, decreased the response times of the application from ~100ms to ~2ms -- over 50x improvement.
+You can see from the video that reducing the count of simultaneous connection alone, in the absence of any other change, decreased the response times of the application from ~100ms to ~2ms -- over 50x improvement.
 
 #### But why?
 We seem to have understood in other parts of computing recently that less is more.  Why is it that with only 4-threads an *nginx* web-server can substantially out-perform an *Apache* web-server with 100 processes?  Isn't it obvious if you think back to Computer Science 101?
